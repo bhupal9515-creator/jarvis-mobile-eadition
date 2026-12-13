@@ -1,70 +1,162 @@
-// ===== 1. API KEY (Safe: browser లో మాతమ్ర ే) =====
-let API_KEY = localStorage.getItem('jarvis_key');
-if(!API_KEY){
-API_KEY = prompt('Enter your Gemini API Key:');
-if(API_KEY) localStorage.setItem('jarvis_key', API_KEY);
-}
-// ===== 2. SMART MODELS (ఒకటిfail అయితేnext auto try) =====
-const MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
-const chat=document.getElementById('chat');
-const input=document.getElementById('msg');
-const micBtn=document.getElementById('mic-btn');
-// ===== 3. GEMINI BRAIN (auto-fallback) =====
-async function callGemini(p){
+// =====================================
+// J.A.R.V.I.S - MOBILE EDITION
+// =====================================
 
-let lastErr;
-for(const m of MODELS){
-try{
-const res=await fetch(
-"https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent?key="
-+API_KEY,
-{method:"POST",headers:{"Content-Type":"application/json"},
-body:JSON.stringify({contents:[{parts:[{text:p}]}]})});
-const data=await res.json();
-if(data.error){
-lastErr=new Error(data.error.message);
-if(/high demand|temporar|quota|rate|unavailable|no longer
-available|deprecated/i.test(data.error.message)) continue;
-throw lastErr;
-}
-return data.candidates[0].content.parts[0].text;
-}catch(e){ lastErr=e; }
-}
-throw lastErr;
-}
-async function askGemini(p){
-add('J.A.R.V.I.S: Thinking...','ai');
-try{
-const reply=await callGemini(p);
-chat.lastChild.innerText='J.A.R.V.I.S: '+reply;
-speak(reply); // reply వచ్చి న వెంటనేVOICE
-}catch(e){
-chat.lastChild.innerText='J.A.R.V.I.S: ERROR - '+e.message;
-}
-}
-// ===== 4. SPEECH RECOGNITION (వినడం) =====
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const rec=new SR(); rec.lang='en-US'; // Telugu కి'te-IN'
-rec.onresult=(e)=>{const t=e.results[0][0].transcript;add('YOU: '+t,'user');askGemini(t);};
-micBtn.onclick=()=>{rec.start();micBtn.innerText='LISTENING...';};
-rec.onend=()=>{micBtn.innerText='️';};
-// ===== 5. TEXT-TO-SPEECH (మాట్లాడటం) =====
-let voices=[];
-function loadVoices(){ voices=speechSynthesis.getVoices(); }
-loadVoices();
-speechSynthesis.onvoiceschanged=loadVoices;
-function speak(t){
-const u=new SpeechSynthesisUtterance(t);
+// Ask for API key when the page opens.
+// The key is kept only in memory, not saved.
+const API_KEY = prompt("Enter your Gemini API Key:");
 
-u.rate=1.05; u.pitch=0.85;
-const v=voices.find(v=>v.lang.startsWith('en'));
-if(v) u.voice=v;
-speechSynthesis.speak(u);
+const MODEL = "gemini-3.8-flash";
+
+const chat = document.getElementById("chat");
+const input = document.getElementById("msg");
+const sendBtn = document.getElementById("send");
+const micBtn = document.getElementById("mic-btn");
+
+// Display messages
+function add(text, type) {
+  const message = document.createElement("div");
+  message.className = "msg " + type;
+  message.innerText = text;
+  chat.appendChild(message);
+  chat.scrollTop = chat.scrollHeight;
+  return message;
 }
-// ===== 6. TEXT SEND BUTTON =====
-document.getElementById('send').onclick=()=>{
-const t=input.value.trim(); if(!t)return;
-add('YOU: '+t,'user'); input.value=''; askGemini(t);
-};
-function add(t,w){const d=document.createElement('div');d.className='msg
-'+w;d.innerText=t;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+
+// Gemini AI connection
+async function callGemini(promptText) {
+  if (!API_KEY) {
+    throw new Error("API key was not entered. Refresh the page.");
+  }
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": API_KEY
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: promptText }]
+          }
+        ]
+      })
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error?.message || "Gemini API request failed.");
+  }
+
+  const reply = data.candidates?.[0]?.content?.parts
+    ?.map(part => part.text || "")
+    .join("")
+    .trim();
+
+  if (!reply) {
+    throw new Error("Gemini returned an empty response.");
+  }
+
+  return reply;
+}
+
+// Ask JARVIS
+async function askJarvis(text) {
+  const thinking = add("J.A.R.V.I.S: Thinking...", "ai");
+
+  sendBtn.disabled = true;
+
+  try {
+    const reply = await callGemini(text);
+    thinking.innerText = "J.A.R.V.I.S: " + reply;
+    speak(reply);
+  } catch (error) {
+    thinking.innerText = "J.A.R.V.I.S ERROR: " + error.message;
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+// Send button
+function sendMessage() {
+  const text = input.value.trim();
+
+  if (!text) return;
+
+  add("YOU: " + text, "user");
+  input.value = "";
+  askJarvis(text);
+}
+
+sendBtn.addEventListener("click", sendMessage);
+
+// Send using Enter key
+input.addEventListener("keydown", function(event) {
+  if (event.key === "Enter") {
+    sendMessage();
+  }
+});
+
+// Text-to-speech
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+
+  window.speechSynthesis.cancel();
+
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "en-US";
+  speech.rate = 1;
+  speech.pitch = 0.9;
+
+  window.speechSynthesis.speak(speech);
+}
+
+// Microphone speech recognition
+const SpeechRecognition =
+  window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+  const recognition = new SpeechRecognition();
+
+  recognition.lang = "en-US";
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  recognition.onstart = function() {
+    micBtn.innerText = "LISTENING...";
+  };
+
+  recognition.onresult = function(event) {
+    const spokenText = event.results[0][0].transcript;
+
+    input.value = spokenText;
+    add("YOU: " + spokenText, "user");
+    askJarvis(spokenText);
+  };
+
+  recognition.onerror = function(event) {
+    add("MIC ERROR: " + event.error, "ai");
+  };
+
+  recognition.onend = function() {
+    micBtn.innerText = "🎙️";
+  };
+
+  micBtn.addEventListener("click", function() {
+    try {
+      recognition.start();
+    } catch (error) {
+      add("MIC: Please try again.", "ai");
+    }
+  });
+
+} else {
+  micBtn.disabled = true;
+  micBtn.innerText = "MIC N/A";
+  micBtn.title = "Speech recognition is not supported in this browser.";
+}
