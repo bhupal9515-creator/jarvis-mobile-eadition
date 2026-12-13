@@ -1,0 +1,5 @@
+<button id="send">SEND</button>
+<button id="mic-btn">🎙️</button>
+<button id="clear-btn">CLEAR MEMORY</button>
+<button id="cam-btn">CAMERA</button>
+<input id="img-input" type="file" accept="image/*" hidden>
