@@ -165,6 +165,150 @@ function getHistory() {
 }
 
 // 6. ASK GEMINI
+// ===== 3. TOOLS (THE HANDS) =====
+
+async function handleTools(text) {
+  const t = text.toLowerCase().trim();
+
+  // 1. TIME
+  if (/\btime\b/.test(t) || t.includes("టైమ్") || t.includes("సమయం")) {
+    return "The time is " + new Date().toLocaleTimeString() + ", Boss.";
+  }
+
+  // 2. WEATHER
+  if (t.includes("weather") || t.includes("వాతావరణం")) {
+    if (!navigator.geolocation) {
+      return "Location is not supported, Boss.";
+    }
+
+    return await new Promise(resolve => {
+      navigator.geolocation.getCurrentPosition(async p => {
+        try {
+          const lat = p.coords.latitude;
+          const lon = p.coords.longitude;
+
+          const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m&timezone=auto`;
+
+          const r = await fetch(url);
+          const d = await r.json();
+
+          if (!r.ok || !d.current) throw new Error();
+
+          resolve(
+            `Temperature is ${d.current.temperature_2m} degrees Celsius. Wind speed is ${d.current.wind_speed_10m} km/h, Boss.`
+          );
+        } catch (e) {
+          resolve("Weather service error, Boss.");
+        }
+      }, () => {
+        resolve("Please allow location permission, Boss.");
+      });
+    });
+  }
+
+  // 3. TIMER
+  const m = t.match(/(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)/i);
+
+  if ((t.includes("timer") || t.includes("టైమర్")) && m) {
+    const amount = Number(m[1]);
+    const unit = m[2].toLowerCase();
+
+    if (amount <= 0 || amount > 86400) {
+      return "Please choose a timer between 1 second and 24 hours, Boss.";
+    }
+
+    const factor = /^(hours?|hrs?)/.test(unit) ? 3600000 :
+                   /^(seconds?|secs?)/.test(unit) ? 1000 : 60000;
+
+    setTimeout(() => speak("Your timer is complete, Boss!"), amount * factor);
+
+    return `Timer set for ${amount} ${unit}, Boss.`;
+  }
+
+  // 4. TRANSLATE ENGLISH TO TELUGU
+  if (t.startsWith("translate")) {
+    const q = text.replace(/^translate\s+(this\s+)?/i, "").trim() || "Hello";
+
+    try {
+      const url = "https://api.mymemory.translated.net/get?q=" +
+        encodeURIComponent(q) + "&langpair=en|te";
+
+      const r = await fetch(url);
+      const d = await r.json();
+
+      if (!r.ok || !d.responseData?.translatedText) throw new Error();
+
+      return "In Telugu: " + d.responseData.translatedText;
+    } catch (e) {
+      return "Translation service error, Boss.";
+    }
+  }
+
+  // 5. YOUTUBE SEARCH
+  if (t.startsWith("play ") || t.startsWith("youtube ")) {
+    const q = text.replace(/^(play|youtube)(\s+search)?\s+/i, "").trim();
+
+    if (q) {
+      window.open(
+        "https://www.youtube.com/results?search_query=" + encodeURIComponent(q),
+        "_blank"
+      );
+
+      return "Searching YouTube for " + q + ", Boss.";
+    }
+  }
+
+  return null;
+}
+
+async function askGemini(promptText) {
+  if (sendBtn) sendBtn.disabled = true;
+
+  let thinking = null;
+
+  try {
+    // Check Tools before sending the request to Gemini
+    const toolReply = await handleTools(promptText);
+
+    if (toolReply !== null) {
+      remember("user", promptText);
+      remember("model", toolReply);
+
+      add("J.A.R.V.I.S: " + toolReply, "ai");
+      speak(toolReply);
+      return;
+    }
+
+    // Normal Gemini AI response
+    thinking = add("J.A.R.V.I.S: Thinking...", "ai");
+
+    const contents = getHistory();
+
+    contents.push({
+      role: "user",
+      parts: [{ text: promptText }]
+    });
+
+    const reply = await callGemini(contents);
+
+    remember("user", promptText);
+    remember("model", reply);
+
+    thinking.innerText = "J.A.R.V.I.S: " + reply;
+
+    speak(reply);
+
+  } catch (error) {
+    if (thinking) {
+      thinking.innerText = "J.A.R.V.I.S ERROR: " + error.message;
+    } else {
+      add("J.A.R.V.I.S ERROR: " + error.message, "ai");
+    }
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
 async function askGemini(promptText) {
   const thinking = add(
     "J.A.R.V.I.S: Thinking...",
