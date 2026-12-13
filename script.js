@@ -171,8 +171,19 @@ async function handleTools(text) {
   const t = text.toLowerCase().trim();
 
   // 1. TIME
-  if (/\btime\b/.test(t) || t.includes("టైమ్") || t.includes("సమయం")) {
-    return "The time is " + new Date().toLocaleTimeString() + ", Boss.";
+  if (
+  t.includes("time") ||
+  t.includes("టైమ్") ||
+  t.includes("సమయం") ||
+  t.includes("clock")
+) {
+  return "The current time is " +
+    new Date().toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    }) + ", Boss.";
   }
 
   // 2. WEATHER
